@@ -66,6 +66,9 @@ _REPLAY_SOURCE_FILES = (
     "card.py",
     "controller.py",
     "deck.py",
+    "deck_versions.py",
+    "formats.py",
+    "random_setup.py",
     "entity.py",
     "enums.py",
     "events.py",
@@ -427,6 +430,8 @@ def normalized_game_state(game: Any) -> dict[str, Any]:
 
     # A choice belongs to a player in the engine, but this compact index makes
     # pending decisions easy to inspect without scanning all player records.
+    if getattr(game, "deck_rules", None):
+        result["deck_rules"] = dict(game.deck_rules)
     result["pending_choices"] = [
         {"seat": seat, "choice": player_state["pending_choice"]}
         for seat, player_state in enumerate(result["players"])

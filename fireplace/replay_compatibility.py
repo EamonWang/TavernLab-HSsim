@@ -2,10 +2,8 @@
 
 Replay metadata carries more than one source digest: the Python/runtime and
 installed card-data versions are part of the deterministic boundary too.
-Legacy logs are accepted only for the two audited predecessor-to-current source
-paths: the original predecessor and the current source immediately before the
-RNG/card fix.  Every other signature field must be byte-for-byte equivalent to
-the running process.
+Legacy logs are accepted only from the four pinned source revisions below.
+Every other signature field must match the running process.
 
 This module is intentionally absent from ``replay_state._REPLAY_SOURCE_FILES``.
 Changing the compatibility policy therefore does not change the digest it is
@@ -35,13 +33,17 @@ PRE_RNG_FIX_SOURCE_SHA256 = (
 )
 # Pinned from the post-fix source tree.  Keep this explicit so an unexpected
 # source change cannot silently widen the migration policy.
-CURRENT_SOURCE_SHA256 = (
+PRE_VERSIONS_SHA256 = (
     "5dc890666bc2782a0f7dca5a1d04d23c9260f7090cca6f3001bd14002988e048"
 )
+PRE_FORMATS_SHA256 = "d1457b35b466f3ece5cd438fcc4f8f7bf45722f96dafc43156ef00ad161feb65"
+CURRENT_SOURCE_SHA256 = "d325c0e1e5431d317ab48129990e891265f34aee2c1db702d7db157a16485a7c"
 ALLOWED_SOURCE_PAIRS = frozenset(
     {
         (PREDECESSOR_SOURCE_SHA256, CURRENT_SOURCE_SHA256),
         (PRE_RNG_FIX_SOURCE_SHA256, CURRENT_SOURCE_SHA256),
+        (PRE_VERSIONS_SHA256, CURRENT_SOURCE_SHA256),
+        (PRE_FORMATS_SHA256, CURRENT_SOURCE_SHA256),
     }
 )
 

@@ -2596,6 +2596,7 @@ class WebGameManager:
                     opponent_name=opponent_name,
                     hero_id=saved["hero_id"],
                     card_ids=saved["card_ids"],
+                    **({"rules": saved["rules"]} if saved.get("rules") else {}),
                 )
             codex_timeout = None
             codex_self_timeout = None

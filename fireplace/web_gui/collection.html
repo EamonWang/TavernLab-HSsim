@@ -92,6 +92,28 @@
               <input id="deck-name" name="name" type="text" maxlength="48" autocomplete="off" required data-testid="deck-name">
             </div>
 
+            <section class="deck-version-panel" aria-labelledby="version-label">
+              <div class="collection-name-field">
+                <label id="version-label" for="deck-version" data-copy="versionLabel">对战版本</label>
+                <select id="deck-version" aria-describedby="version-note"></select>
+                <label for="deck-format" data-copy="formatLabel">对战模式</label>
+                <select id="deck-format" aria-describedby="format-note"></select>
+              </div>
+              <div class="deck-version-info">
+                <p id="format-note" aria-live="polite"></p>
+                <details id="format-sets">
+                  <summary data-copy="availableSets">可用系列</summary>
+                  <p id="format-set-list"></p>
+                </details>
+                <p id="version-note" data-copy="versionNote">双方使用相同卡池。年代预设沿用当前结算规则。</p>
+                <details id="legacy-options">
+                  <summary id="legacy-summary"></summary>
+                  <div id="legacy-grid"></div>
+                </details>
+                <p id="version-conflicts" role="alert" hidden></p>
+              </div>
+            </section>
+
             <section class="collection-hero-section" aria-labelledby="hero-title">
               <div class="collection-section-heading">
                 <div><p class="eyebrow">HERO</p><h3 id="hero-title" data-copy="chooseHero">选择英雄</h3></div>

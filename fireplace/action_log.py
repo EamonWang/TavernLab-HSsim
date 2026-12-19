@@ -304,6 +304,7 @@ class ActionLog:
                 "format_version": 1,
                 "game_class": "fireplace.game.Game" if type(game) is Game else None,
                 "code_signature": code_signature(),
+                **({"deck_rules": copy.deepcopy(game.deck_rules)} if getattr(game, "deck_rules", None) else {}),
                 "setup_rng_state": serialize_rng_state(game.random.getstate()),
                 "final_state": None,
             }

@@ -59,7 +59,8 @@ class RandomCardPicker(LazyValue):
         else:
             new_filters = filters.copy()
 
-        if source.game.is_standard and "is_standard" not in new_filters:
+        allowed = getattr(source.game, "allowed_cards", None)
+        if allowed is None and source.game.is_standard and "is_standard" not in new_filters:
             new_filters["is_standard"] = True
 
         for k, v in new_filters.items():
@@ -70,7 +71,18 @@ class RandomCardPicker(LazyValue):
 
         from .. import cards
 
+        if getattr(source.game, "deck_rules", None):
+            from ..deck_versions import filter_overrides
+            new_filters["_overrides"] = filter_overrides(source.game)
+        standard = getattr(source.game, "standard_cards", None)
+        flag = new_filters.pop("is_standard", None) if standard is not None else None
         pool = cards.filter(**new_filters)
+        if flag is not None:
+            if flag is False:
+                allowed = source.game.released_cards
+            pool = [cid for cid in pool if (cid in standard) == flag]
+        if allowed is not None:
+            pool = [cid for cid in pool if cid in allowed or not cards.db[cid].collectible]
         if self.filters.get("card_class") is ANOTHER_CLASS or filters.get("card_class") is ANOTHER_CLASS:
             own_class = source.controller.hero.card_class
             pool = [cid for cid in pool if own_class not in cards.db[cid].classes]
@@ -94,6 +106,10 @@ class RandomCardPicker(LazyValue):
                     exclude = exclude.eval(source.game, source)
                 exclude = [card.id for card in exclude]
                 cards = [card for card in cards if card not in exclude]
+            allowed = getattr(source.game, "allowed_cards", None)
+            if allowed is not None:
+                from ..cards import db
+                cards = [cid for cid in cards if cid in allowed or not db[cid].collectible]
             card_sets = [list(cards)]
         elif not self.weightedfilters:
             # Use global filters if no weighted filter sets given

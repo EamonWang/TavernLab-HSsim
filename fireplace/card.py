@@ -33,8 +33,11 @@ if TYPE_CHECKING:
 THE_COIN = "GAME_005"
 
 
-def Card(id):
+def Card(id, *, game=None):
     data = cards.db[id]
+    if getattr(game, "deck_rules", None):
+        from .deck_versions import version_data
+        data = version_data(game, id) or data
     subclass = {
         CardType.HERO: Hero,
         CardType.MINION: Minion,
@@ -117,6 +120,9 @@ class BaseCard(BaseEntity):
 
     @property
     def is_standard(self):
+        game = getattr(getattr(self, "controller", None), "game", None)
+        if hasattr(game, "standard_cards") and self.data.collectible and not self.id.startswith("HERO_"):
+            return self.id in game.standard_cards
         return self.data.is_standard
 
     @property

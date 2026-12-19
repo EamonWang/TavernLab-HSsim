@@ -89,6 +89,7 @@ class AccountRoomBackend:
         return {
             "hero_id": saved["hero_id"],
             "card_ids": list(saved["card_ids"]),
+            **({"rules": saved["rules"]} if saved.get("rules") else {}),
         }
 
     @staticmethod

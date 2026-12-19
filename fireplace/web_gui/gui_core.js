@@ -476,7 +476,9 @@ export function createLobby({
       ? String(rawHero.name || rawHero.card_id || deck.hero_id || "")
       : (rawHero ? String(rawHero) : String(deck && deck.hero_id ? deck.hero_id : ""));
     const count = deckCardCount(deck);
-    return hero ? `${name} · ${hero} · ${count}` : `${name} · ${count}`;
+    const label = hero ? `${name} · ${hero} · ${count}` : `${name} · ${count}`;
+    const n = deck?.rules?.legacy?.length || 0;
+    return [label, deck?.version_label, deck?.format_label].filter(Boolean).join(" · ") + (n ? " +" + n : "");
   }
 
   function renderDeckOptions(preferred) {

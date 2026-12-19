@@ -83,13 +83,19 @@ TavernLab-HSsim 是**免费、开源、非官方**的本地研究项目，源码
 
 项目不提供 Battle.net 登录、官方客户端兼容或在线匹配。服务器默认只接受本机回环访问；人类房间可通过显式主机白名单提供局域网访问，并可使用 TLS。当前的账号隔离只适用于这台本机服务器；卡牌资料范围和效果实现情况也不应被理解为现行官方《炉石传说》的完整复刻。
 
+### 套牌版本与模式
+
+在收藏页选择对战版本和模式，保存套牌后即可在大厅选用。AI 自动沿用相同卡池和单卡设置。轮换、荣誉室、草稿及本地补丁的用法见[套牌版本说明](docs/deck-versions.zh_CN.md)。
+
+**Windows 兼容性**　当前 Web 服务在加载对局存档时依赖 Unix 的 `fcntl` 模块，原生 Windows Python 无法直接启动。适配时还需检查套牌、房间、账号和竞技场的文件锁。
+
 ### 安装与启动
 
 需要 **Python 3.10+** 和 [Git LFS](https://git-lfs.com/)；<code>CardDefs.xml</code> 使用 Git LFS。以下命令适用于 Linux 和 macOS：
 
 ~~~bash
 git lfs install
-git clone https://github.com/Hanqi-b/TavernLab-HSsim.git
+git clone --branch codex/deck-formats https://github.com/EamonWang/TavernLab-HSsim.git
 cd TavernLab-HSsim
 python3 -m venv venv
 source venv/bin/activate
@@ -155,13 +161,19 @@ TavernLab-HSsim is a **free, open-source, unofficial** local research project di
 
 The project does not offer Battle.net login, official-client compatibility, or online matchmaking. The server accepts loopback access by default; human rooms can be shared on a LAN only with an explicit host allowlist and optional TLS. Account separation currently applies only to the local server. Its card data and effect coverage should not be read as a complete recreation of the current official Hearthstone game.
 
+### Deck versions and formats
+
+Choose a version and format in the collection editor, then select the saved deck in the lobby. The AI uses the same pool and card overrides. See [Deck versions](docs/deck-versions.md) for rotation, Hall of Fame rules, drafts and local patches.
+
+**Windows compatibility**  The web server imports the Unix-only `fcntl` module when loading match archives, which blocks startup on native Windows Python. A Windows port also needs to address file locks for decks, rooms, accounts and Arena.
+
 ### Install and run
 
 You need **Python 3.10+** and [Git LFS](https://git-lfs.com/); <code>CardDefs.xml</code> is stored with Git LFS. On Linux or macOS:
 
 ~~~bash
 git lfs install
-git clone https://github.com/Hanqi-b/TavernLab-HSsim.git
+git clone --branch codex/deck-formats https://github.com/EamonWang/TavernLab-HSsim.git
 cd TavernLab-HSsim
 python3 -m venv venv
 source venv/bin/activate

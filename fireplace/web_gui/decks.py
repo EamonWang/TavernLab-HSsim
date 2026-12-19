@@ -9,6 +9,7 @@ record needed to rebuild a match.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -25,6 +26,7 @@ from hearthstone.enums import GameTag
 
 from fireplace.arena.rules import HERO_IDS
 
+from .. import deck_versions as versions
 from .catalog import CardCatalog
 
 
@@ -64,6 +66,7 @@ def _copy_record(record: Mapping[str, Any]) -> dict[str, Any]:
     ):
         raise ValueError("card_ids must be a list of strings")
     return {
+        **({"rules": copy.deepcopy(record["rules"])} if "rules" in record else {}),
         "id": record["id"],
         "revision": record["revision"],
         "name": record["name"],
@@ -306,7 +309,7 @@ class DeckService:
             current = aliases[current]
         return current
 
-    def _validate_cards(self, hero_id: str, card_ids: object) -> list[str]:
+    def _validate_cards(self, hero_id: str, card_ids: object, rules=None, *, draft=False) -> list[str]:
         if not isinstance(hero_id, str) or hero_id not in HERO_IDS:
             raise ValueError("hero_id must be one of the nine classic heroes")
         if not isinstance(card_ids, list):
@@ -314,12 +317,16 @@ class DeckService:
         if len(card_ids) > 30:
             raise ValueError("a deck may contain at most 30 cards")
 
+        cfg = versions.rules(rules)
+        allowed = versions.pool_for(cfg["version"], cfg["format"]).ids if cfg else None
         hero_class = HERO_IDS[hero_id].name
         counts: Counter[str] = Counter()
         result: list[str] = []
         for card_id in card_ids:
             if not isinstance(card_id, str):
                 raise ValueError("card_ids must contain strings")
+            if not draft and allowed is not None and card_id not in allowed:
+                raise ValueError(f"Card outside selected version: {card_id}")
             card = self.catalog.get_card(card_id, locale="zhCN")
             if card is None:
                 raise ValueError(f"unknown card: {card_id}")
@@ -355,8 +362,15 @@ class DeckService:
 
     def _project(self, record: Mapping[str, Any], locale: str) -> dict[str, Any]:
         card_ids = list(record["card_ids"])
+        lang = int(locale == "enUS")
         try:
-            self._validate_cards(record["hero_id"], card_ids)
+            cfg = versions.rules(record.get("rules"))
+            label = versions.pool_for(cfg.get("version", versions.DEFAULT)).names[lang]
+        except ValueError:
+            cfg = {"version": "unavailable", "legacy": []}
+            label = ("版本不可用", "Version unavailable")[lang]
+        try:
+            self._validate_cards(record["hero_id"], card_ids, cfg)
             valid = True
         except ValueError:
             # A catalog update may remove or change a formerly legal card.
@@ -373,6 +387,9 @@ class DeckService:
             "revision": record["revision"],
             "name": record["name"],
             "hero_id": record["hero_id"],
+            "rules": cfg,
+            "version_label": label,
+            "format_label": versions.LABELS[cfg.get("format", versions.WILD)][lang] if valid else "",
             "hero": stored_card(record["hero_id"]),
             "cards": [stored_card(card_id) for card_id in card_ids],
             "card_ids": card_ids,
@@ -388,6 +405,7 @@ class DeckService:
         records = self.store.load()
         return {
             "decks": [self._project(records[key], locale) for key in sorted(records)],
+            "versions": versions.options(locale),
             "heroes": self._heroes(locale),
             "locale": locale,
         }
@@ -399,7 +417,7 @@ class DeckService:
         if not isinstance(hero_id, str) or hero_id not in HERO_IDS:
             raise ValueError("hero_id must be one of the nine classic heroes")
         name = self._name(data.get("name"))
-        card_ids = self._validate_cards(hero_id, data.get("card_ids"))
+        value = data.get("rules")
 
         raw_id = data.get("id", _MISSING)
         if raw_id is _MISSING or raw_id is None:
@@ -411,7 +429,16 @@ class DeckService:
             revision = self._revision(data.get("revision"))
             expected = revision
             revision += 1
+            if "rules" not in data:
+                # Older web clients only send the name, hero and card IDs.
+                value = (self.store.get(deck_id) or {}).get("rules")
 
+        cfg = versions.rules(value)
+        # A draft may retain rotated cards. Projection and match start always
+        # run strict validation, even when it already contains 30 cards.
+        card_ids = self._validate_cards(
+            hero_id, data.get("card_ids"), cfg, draft=data.get("draft") is True
+        )
         record = {
             "id": deck_id,
             "revision": revision,
@@ -419,6 +446,8 @@ class DeckService:
             "hero_id": hero_id,
             "card_ids": card_ids,
         }
+        if cfg:
+            record["rules"] = cfg
         self.store.put(record, expected_revision=expected)
         response = self.list(locale)
         response["saved_id"] = deck_id
@@ -449,9 +478,11 @@ class DeckService:
             raise ValueError("deck must contain exactly 30 cards for a match")
         # Re-read current catalog metadata so a hand-edited/stale save cannot
         # smuggle cards into the engine after the browser validation step.
-        self._validate_cards(record["hero_id"], card_ids)
+        cfg = versions.rules(record.get("rules"))
+        self._validate_cards(record["hero_id"], card_ids, cfg)
         return {
             "hero_id": record["hero_id"],
+            **({"rules": cfg} if cfg else {}),
             "card_ids": card_ids,
         }
 

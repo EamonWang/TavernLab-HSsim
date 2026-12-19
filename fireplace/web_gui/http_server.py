@@ -662,7 +662,7 @@ class _RequestHandler(BaseHTTPRequestHandler):
     def _catalog_list(self) -> None:
         try:
             query = self._query(
-                {"locale", "set", "class", "q", "scope", "sort", "page", "page_size"}
+                {"locale", "set", "class", "q", "scope", "sort", "page", "page_size", "version", "format"}
             )
             page = int(query.get("page", "1"))
             page_size = int(query.get("page_size", "48"))
@@ -673,6 +673,8 @@ class _RequestHandler(BaseHTTPRequestHandler):
                 query=query.get("q", ""),
                 scope=query.get("scope", "collectible"),
                 sort=query.get("sort", "name"),
+                **({"version": query["version"]} if "version" in query else {}),
+                **({"game_format": query["format"]} if "format" in query else {}),
                 page=page,
                 page_size=page_size,
             )

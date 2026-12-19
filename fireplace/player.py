@@ -255,10 +255,10 @@ class Player(Entity, TargetableByAuras):
             )
 
     def card(self, id, source=None, parent=None, zone=Zone.SETASIDE):
-        card = Card(id)
+        card = Card(id, game=self.game)
         resolve_id = getattr(card.data.scripts, "resolve_card_id", None)
         if resolve_id:
-            card = Card(resolve_id(self))
+            card = Card(resolve_id(self), game=self.game)
         card.controller = self
         card.zone = zone
         if source is not None:
@@ -292,7 +292,7 @@ class Player(Entity, TargetableByAuras):
         self.starting_hero = self.hero
         for id in self.starting_deck:
             card = self.card(id, zone=Zone.DECK)
-            if self.is_standard and not card.is_standard:
+            if self.is_standard and not hasattr(self.game, "standard_cards") and not card.is_standard:
                 self.is_standard = False
         self.starting_deck = CardList(self.deck[:])
         self.shuffle_deck()

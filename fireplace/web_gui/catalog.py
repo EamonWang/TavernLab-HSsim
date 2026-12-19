@@ -12,7 +12,7 @@ import csv
 import html
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
@@ -495,6 +495,8 @@ class CardCatalog:
         sort: str = "name",
         page: int = 1,
         page_size: int = 48,
+        version: str = "default",
+        game_format: str | None = None,
     ) -> dict[str, Any]:
         """Return one deterministic page and filter metadata.
 
@@ -527,6 +529,15 @@ class CardCatalog:
             if scope == "all"
             or (record.collectible and record.card_set != CardSet.HERO_SKINS.name)
         )
+        changes = {}
+        if version != "default" or game_format not in (None, "wild"):
+            from ..deck_versions import pool_for
+            pool = pool_for(version, game_format)
+            changes = dict(pool.stats)
+            scoped = tuple(
+                replace(rec, **dict(changes[rec.id])) if rec.id in changes else rec
+                for rec in scoped if rec.id in pool.ids
+            )
         metadata = self._filter_metadata(scoped, locale)
         if card_class is not None:
             class_scoped = tuple(record for record in scoped if card_class in record.classes)
@@ -549,6 +560,13 @@ class CardCatalog:
         total = len(filtered)
         start = (page - 1) * page_size
         items = [record.as_dict() for record in filtered[start : start + page_size]]
+        if changes:
+            for item in items:
+                if item["id"] in changes:
+                    original = index.by_id[item["id"]]
+                    item["base_stats"] = {
+                        field: getattr(original, field) for field, _ in changes[item["id"]]
+                    }
         return {
             "items": items,
             "total": total,

@@ -199,7 +199,7 @@ class CardDB(dict[str, cardxml.CardXML]):
 
         log.info("Merged %i cards", len(self))
 
-    def filter(self, **kwargs):
+    def filter(self, *, _overrides=None, **kwargs):
         """
         Returns a list of card IDs matching the given filters. Each filter, if not
         None, is matched against the registered card database.
@@ -215,6 +215,9 @@ class CardDB(dict[str, cardxml.CardXML]):
             self.initialize()
 
         cards = self.values()
+        if _overrides:
+            # Apply per-game costs and stats before evaluating picker filters.
+            cards = [_overrides.get(card.id, card) for card in cards]
 
         if "can_pick_from_subsets" not in kwargs:
             cards = [

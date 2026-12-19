@@ -240,6 +240,11 @@ def replay_action_log(value: Mapping[str, Any] | str | Path) -> Game:
     # be bytes or may have been consumed while drafting before it was saved.
     game = Game(tuple(players))
     try:
+        from .deck_versions import bind
+        bind(game, replay.get("deck_rules"), replay=True)
+    except ValueError as exc:
+        raise ReplayError("Invalid or unavailable deck version") from exc
+    try:
         game.random.setstate(restore_rng_state(replay["setup_rng_state"]))
     except (TypeError, ValueError) as exc:
         raise ReplayError("Invalid pre-start RNG state") from exc
@@ -359,6 +364,11 @@ def restore_action_log(
         _checkpoint_from_log(log)
     cards.db.initialize()
     game = Game(tuple(players))
+    try:
+        from .deck_versions import bind
+        bind(game, replay.get("deck_rules"), replay=True)
+    except ValueError as exc:
+        raise ReplayError("Invalid or unavailable deck version") from exc
     try:
         game.random.setstate(restore_rng_state(replay["setup_rng_state"]))
     except (TypeError, ValueError) as exc:

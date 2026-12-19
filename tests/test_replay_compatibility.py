@@ -14,6 +14,8 @@ from fireplace.replay_compatibility import (
     CURRENT_SOURCE_SHA256,
     PREDECESSOR_SOURCE_SHA256,
     PRE_RNG_FIX_SOURCE_SHA256,
+    PRE_VERSIONS_SHA256,
+    PRE_FORMATS_SHA256,
     current_signature,
     signature_is_compatible,
 )
@@ -24,6 +26,8 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures"
 AUDITED_SOURCE_SHA256 = (
     PREDECESSOR_SOURCE_SHA256,
     PRE_RNG_FIX_SOURCE_SHA256,
+    PRE_VERSIONS_SHA256,
+    PRE_FORMATS_SHA256,
 )
 
 
@@ -42,6 +46,8 @@ def test_only_audited_source_pairs_are_accepted():
     assert ALLOWED_SOURCE_PAIRS == {
         (PREDECESSOR_SOURCE_SHA256, CURRENT_SOURCE_SHA256),
         (PRE_RNG_FIX_SOURCE_SHA256, CURRENT_SOURCE_SHA256),
+        (PRE_VERSIONS_SHA256, CURRENT_SOURCE_SHA256),
+        (PRE_FORMATS_SHA256, CURRENT_SOURCE_SHA256),
     }
     # The policy module must not become part of the digest it validates.
     assert "replay_compatibility.py" not in _REPLAY_SOURCE_FILES

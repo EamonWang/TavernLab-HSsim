@@ -34,6 +34,7 @@ def build_saved_deck_game(
     opponent_name: str,
     hero_id: str,
     card_ids: list[str],
+    rules=None,
 ) -> tuple[Game, Player, Player]:
     """Use a validated saved deck for the human and draft an AI opponent."""
 
@@ -44,6 +45,8 @@ def build_saved_deck_game(
     human = Player(nickname, list(card_ids), hero_id)
     opponent = Player(opponent_name, [], "HERO_01")
     game = Game((human, opponent), seed=seed)
+    from ..deck_versions import bind
+    bind(game, rules or {"format": "wild"})
     opponent_class = random_class(game)
     opponent.starting_hero = opponent_class.default_hero
     opponent.starting_deck = random_draft(opponent_class, game=game)

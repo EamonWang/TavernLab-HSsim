@@ -16,7 +16,10 @@ def random_draft(card_class: CardClass, exclude=[], include=[], game=None):
     deck = list(include)
     collection = []
 
+    allowed = getattr(game, "allowed_cards", None)
     for card in cards.db.keys():
+        if allowed is not None and card not in allowed:
+            continue
         if card in exclude:
             continue
         cls = cards.db[card]
@@ -32,6 +35,12 @@ def random_draft(card_class: CardClass, exclude=[], include=[], game=None):
             continue
         collection.append(cls)
 
+    if allowed is not None and any(cid not in allowed for cid in deck):
+        raise ValueError("Included card outside selected version")
+    if allowed is not None and sum(
+        max(0, c.max_count_in_deck - deck.count(c.id)) for c in collection
+    ) < Deck.MAX_CARDS - len(deck):
+        raise ValueError("Not enough legal cards for this version")
     while len(deck) < Deck.MAX_CARDS:
         if game:
             card = game.random.choice(collection)

@@ -102,7 +102,9 @@ def _validate_deck_spec(value: object | None) -> dict[str, Any] | None:
         for card_id in card_ids
     ):
         raise ValueError("deck_spec.card_ids contains an invalid card ID")
-    return {"hero_id": hero_id, "card_ids": list(card_ids)}
+    from ..deck_versions import rules
+    config = rules(value.get("rules")) or rules({"format": "wild"})
+    return {"hero_id": hero_id, "card_ids": list(card_ids), "rules": config}
 
 
 def _clone(value: Any) -> Any:
@@ -136,10 +138,17 @@ def _build_deck_game(
         Player(names[1], [], "HERO_01"),
     )
     game = Game(players, seed=seed)
+    from ..deck_versions import bind
+    selected = [_validate_deck_spec(spec)["rules"] for spec in specs if spec is not None]
+    if len(selected) == 2 and selected[0] != selected[1]:
+        raise ValueError("Deck versions must match")
     for player, spec in zip(players, specs):
         if spec is not None:
             player.starting_hero = spec["hero_id"]
             player.starting_deck = list(spec["card_ids"])
+    bind(game, selected[0])
+    for player, spec in zip(players, specs):
+        if spec is not None:
             continue
         card_class = random_class(game)
         player.starting_hero = card_class.default_hero
@@ -975,6 +984,11 @@ class RoomRegistry:
                 _validate_deck_spec(target.get("deck_specs", [None, None])[0]),
                 deck,
             )
+            if all(specs) and specs[0].get("rules") != specs[1].get("rules"):
+                raise WebLifecycleError(
+                    "双方套牌的版本、模式和单卡设置必须一致 / Deck versions must match, including format and overrides",
+                    409, self._lobby(),
+                )
             try:
                 game, _player0, _player1 = _build_deck_game(
                     target.get("seed"), names, specs

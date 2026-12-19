@@ -29,6 +29,19 @@ const COPY = {
     deleteDeck: "删除卡组",
     saveDeck: "保存卡组",
     deckName: "卡组名称",
+    versionLabel: "对战版本",
+    versionNote: "双方共用同一卡池和单卡设置。年代预设沿用当前结算规则。",
+    legacyLabel: "使用旧版效果 · 已选 {count} 张",
+    formatLabel: "对战模式",
+    availableSets: "可用系列",
+    formatHint: "可用卡池 · {count} 张",
+    classicHint: "此时尚未区分标准与狂野。",
+    draft: "保存草稿",
+    illegal: "超出卡池",
+    wrongVersion: "红色卡牌仅可保留在草稿中，替换后才能对战",
+    missingVersion: "原版本不可用，请重新选择",
+    old: "旧版",
+    legacyNote: "此牌使用旧版脚本，下方文字和图片为默认版本，仅供参考。",
     chooseHero: "选择英雄",
     heroHint: "英雄决定职业卡筛选。",
     addCards: "添加卡牌",
@@ -104,6 +117,19 @@ const COPY = {
     deleteDeck: "Delete deck",
     saveDeck: "Save deck",
     deckName: "Deck name",
+    versionLabel: "Match version",
+    versionNote: "Both players share this pool and overrides. Era presets use current engine rules.",
+    legacyLabel: "Legacy variants · {count} selected",
+    formatLabel: "Format",
+    availableSets: "Available sets",
+    formatHint: "Card pool · {count} cards",
+    classicHint: "Standard and Wild were not yet separate.",
+    draft: "Save draft",
+    illegal: "Out of pool",
+    wrongVersion: "Cards marked in red can be saved in a draft. Replace them before playing",
+    missingVersion: "Version unavailable. Choose another version.",
+    old: "Legacy",
+    legacyNote: "Legacy script enabled. The text and artwork show the default version.",
     chooseHero: "Choose a hero",
     heroHint: "Your hero controls the class filter.",
     addCards: "Add cards",
@@ -174,6 +200,8 @@ const refs = {
   deckEmpty: document.getElementById("deck-empty"),
   editorEmpty: document.getElementById("editor-empty"),
   editor: document.getElementById("collection-editor"),
+  version: document.getElementById("deck-version"),
+  format: document.getElementById("deck-format"),
   name: document.getElementById("deck-name"),
   heroGrid: document.getElementById("hero-grid"),
   cardSearch: document.getElementById("card-search"),
@@ -211,6 +239,7 @@ const refs = {
 
 const model = {
   locale: readLocale(),
+  versions: [],
   decks: [],
   heroes: [],
   editor: null,
@@ -388,8 +417,15 @@ function cardName(card) {
   return text(card?.name, cardId(card) || "Unknown card");
 }
 
+function matchedStats(card) {
+  const id = cardId(card);
+  const version = selectedVersion();
+  const variant = model.editor?.rules.legacy.includes(id) && version?.choices.find(v => v.id === id);
+  return {...card?.base_stats, ...variant?.stats, ...version?.stats?.[id]};
+}
+
 function cardCost(card) {
-  const value = Number(card?.cost);
+  const value = Number(matchedStats(card).cost ?? card?.cost);
   return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : null;
 }
 
@@ -438,6 +474,7 @@ function normalizeDeck(raw) {
     id: text(value.id),
     revision: Number.isInteger(value.revision) ? value.revision : Number(value.revision) || 0,
     name: text(value.name, t("newDeckName")),
+    rules: value.rules || {},
     hero_id: text(value.hero_id),
     hero: value.hero ? normalizeCard(value.hero) : null,
     cards: resolvedCards,
@@ -484,6 +521,11 @@ function editorFromDeck(deck) {
     id: value.id,
     revision: value.revision,
     name: value.name,
+    rules: {
+      version: value.rules?.version || "default",
+      format: value.rules?.format || (deck ? "wild" : "standard"),
+      legacy: [...list(value.rules?.legacy)],
+    },
     hero_id: value.hero_id,
     hero: value.hero || model.heroes.find((hero) => cardId(hero) === value.hero_id) || null,
     cards: value.cards.map(normalizeCard),
@@ -503,6 +545,9 @@ function setError(message = "") {
 
 function setBusy(value) {
   model.busy = Boolean(value);
+  refs.version.disabled = model.busy;
+  refs.format.disabled = model.busy || refs.format.options.length < 2;
+  document.querySelectorAll("#legacy-grid input").forEach(node => { node.disabled = model.busy; });
   refs.app.querySelectorAll("button, input").forEach((node) => {
     if (node.dataset.locale) node.disabled = model.busy;
   });
@@ -531,6 +576,17 @@ async function request(path, options = {}) {
 function applyPayload(payload, preferredId = model.selectedDeckId) {
   const normalized = normalizePayload(payload);
   if (payload?.locale === "enUS" || payload?.locale === "zhCN") model.locale = payload.locale;
+  const pools = new Map();
+  model.versions = list(payload.versions).map(v => {
+    const formats = list(v.formats).map(f => {
+      const allowed = new Set(pools.get(f.id));
+      list(f.removed).forEach(id => allowed.delete(id));
+      list(f.added).forEach(id => allowed.add(id));
+      pools.set(f.id, allowed);
+      return {...f, allowed: f.unlimited ? null : allowed};
+    });
+    return {...v, formats};
+  });
   model.decks = normalized.decks;
   model.heroes = normalized.heroes;
   const targetId = preferredId && model.decks.some((deck) => deck.id === preferredId)
@@ -560,6 +616,8 @@ async function loadDecks(preferredId = null) {
 function editorBody(includeIdentity = true) {
   const body = {
     name: text(model.editor?.name).trim(),
+    rules: model.editor.rules,
+    draft: conflicts().length > 0,
     hero_id: text(model.editor?.hero_id),
     card_ids: list(model.editor?.card_ids),
     locale: model.locale,
@@ -574,6 +632,7 @@ function editorBody(includeIdentity = true) {
 async function saveDeck(event) {
   event?.preventDefault();
   if (!model.editor || model.busy) return;
+  if (!versionValid()) return;
   const name = text(refs.name.value).trim();
   model.editor.name = name;
   if (!name) {
@@ -598,7 +657,10 @@ async function saveDeck(event) {
     applyPayload(payload, savedId || null);
     setStatus(t("saved"));
   } catch (error) {
-    if (error.payload?.decks) applyPayload(error.payload, model.selectedDeckId);
+    if (error.payload?.decks) {
+      applyPayload(error.payload, model.selectedDeckId);
+      void loadCards();
+    }
     setError(t("requestFailed", { message: error.message || t("network") }));
     setStatus("");
   } finally {
@@ -618,9 +680,13 @@ async function deleteDeck() {
       body: JSON.stringify({ id: model.editor.id, revision: model.editor.revision, locale: model.locale }),
     });
     applyPayload(payload, null);
+    void loadCards();
     setStatus(t("deleted"));
   } catch (error) {
-    if (error.payload?.decks) applyPayload(error.payload, model.selectedDeckId);
+    if (error.payload?.decks) {
+      applyPayload(error.payload, model.selectedDeckId);
+      void loadCards();
+    }
     setError(t("requestFailed", { message: error.message || t("network") }));
     setStatus("");
   } finally {
@@ -651,6 +717,7 @@ function selectDeck(id) {
   const deck = model.decks.find((item) => item.id === id);
   if (!deck) return;
   model.selectedDeckId = id;
+  model.cards = [];
   model.editor = editorFromDeck(deck);
   model.dirty = false;
   model.classScope = "class";
@@ -673,7 +740,9 @@ function chooseHero(id) {
   if (hasSavedDeck) {
     if (!window.confirm(t("savedHeroChange"))) return;
     model.selectedDeckId = null;
+    const rules = model.editor.rules;
     model.editor = editorFromDeck(null);
+    model.editor.rules = rules;
   } else {
     if (hasCards && !window.confirm(t("heroChange"))) return;
     if (hasCards) {
@@ -697,6 +766,7 @@ function cardCopies(id) {
 
 function canAddCard(card) {
   if (!model.editor || !cardId(card)) return { ok: false, reason: t("noCards") };
+  if (outsidePool(cardId(card))) return { ok: false, reason: t("illegal") };
   if (model.editor.card_ids.length >= 30) return { ok: false, reason: t("deckFull") };
   const copies = cardCopies(cardId(card));
   const limit = isLegendary(card) ? 1 : 2;
@@ -781,6 +851,7 @@ function numericCardValue(card, ...keys) {
 }
 
 function cardDetailStats(card) {
+  card = {...card, ...matchedStats(card)};
   const stats = [{ label: t("cost"), value: cardCost(card) }];
   const type = text(card?.type).toUpperCase();
   if (type === "WEAPON") {
@@ -803,7 +874,8 @@ function renderCardDetail(card) {
   refs.cardDetailName.textContent = cardName(card);
   refs.cardDetailId.textContent = cardId(card);
   refs.cardDetailRulesTitle.textContent = t("rules");
-  refs.cardDetailText.textContent = text(card?.text, text(card?.rulesText, t("noText")));
+  const note = model.editor?.rules.legacy.includes(cardId(card)) ? t("legacyNote") + " " : "";
+  refs.cardDetailText.textContent = note + text(card?.text, text(card?.rulesText, t("noText")));
   refs.cardDetailStats.replaceChildren();
   cardDetailStats(card).forEach(({ label, value }) => {
     const term = document.createElement("dt");
@@ -892,6 +964,10 @@ function cardQuery() {
     page: String(model.cardPage),
     page_size: String(PAGE_SIZE),
   });
+  if (selectedFormat()) {
+    params.set("version", model.editor.rules.version);
+    params.set("format", model.editor.rules.format);
+  }
   if (model.classScope === "neutral") params.set("class", "NEUTRAL");
   else if (heroClass(hero)) params.set("class", heroClass(hero));
   return `/api/catalog?${params.toString()}`;
@@ -899,7 +975,7 @@ function cardQuery() {
 
 async function loadCards() {
   const requestId = ++model.cardRequestNumber;
-  if (!model.editor?.hero_id) {
+  if (!model.editor?.hero_id || (model.versions.length && !selectedVersion())) {
     model.cards = [];
     model.totalCards = 0;
     renderCardPicker();
@@ -945,10 +1021,13 @@ function renderDeckList() {
   refs.deckList.innerHTML = model.decks.map((deck) => {
     const selected = deck.id === model.selectedDeckId;
     const title = deck.name || t("newDeckName");
+    const version = model.versions.find(v => v.id === (deck.rules.version || "default"));
+    const format = version?.formats.find(f => f.id === (deck.rules.format || "wild"));
+    const versionLabel = version ? [version.label, format?.label].filter(Boolean).join(" · ") : t("missingVersion");
     const status = deck.complete ? t("complete") : t("incomplete");
     return `<li class="collection-deck-item${selected ? " is-selected" : ""}">
       <button class="collection-deck-select" type="button" data-action="select-deck" data-deck-id="${escapeHtml(deck.id)}" aria-current="${selected ? "true" : "false"}">
-        <strong>${escapeHtml(title)}</strong><small>${escapeHtml(String(deck.card_ids.length))} ${escapeHtml(t("cards"))}</small>
+        <strong>${escapeHtml(title)}</strong><small>${escapeHtml(String(deck.card_ids.length))} ${escapeHtml(t("cards"))} · ${escapeHtml(versionLabel)}</small>
       </button><span class="collection-deck-status">${escapeHtml(status)}</span>
     </li>`;
   }).join("");
@@ -1052,7 +1131,8 @@ function renderCardPicker() {
       if (face.dataset.descriptionId) button.setAttribute("aria-describedby", face.dataset.descriptionId);
       const meta = document.createElement("span");
       meta.className = "collection-card-face-meta";
-      meta.textContent = `${id} · ${rarity || "—"}`;
+      const legacy = model.editor.rules.legacy.includes(id);
+      meta.textContent = legacy ? `${t("old")} · ${cardCost(card)} · ${id}` : `${id} · ${rarity || "—"}`;
       button.append(meta);
       option.append(button);
       const inspect = document.createElement("button");
@@ -1089,6 +1169,7 @@ function sortedEditorCards() {
 }
 
 function renderSelectedCards() {
+  versionValid();
   const cards = sortedEditorCards();
   const count = model.editor?.card_ids.length || 0;
   refs.cardCount.textContent = `${count} / 30`;
@@ -1096,8 +1177,10 @@ function renderSelectedCards() {
   refs.selectedList.innerHTML = cards.map(({ card, copies }) => {
     const id = cardId(card);
     const cost = cardCost(card);
-    return `<li class="collection-selected-item"><span class="collection-selected-cost">${escapeHtml(cost === null ? "—" : cost)}</span>
-      <span class="collection-selected-copy"><strong>${escapeHtml(cardName(card))}${copies > 1 ? ` ×${copies}` : ""}</strong><small>${escapeHtml(id)}</small></span>
+    const variant = model.editor.rules.legacy.includes(id) ? " · " + t("old") : "";
+    const illegal = outsidePool(id);
+    return `<li class="collection-selected-item${illegal ? " is-illegal" : ""}"><span class="collection-selected-cost">${escapeHtml(cost === null ? "—" : cost)}</span>
+      <span class="collection-selected-copy"><strong>${escapeHtml(cardName(card) + variant)}${copies > 1 ? ` ×${copies}` : ""}</strong><small>${illegal ? escapeHtml(t("illegal")) + " · " : ""}${escapeHtml(id)}</small></span>
       <button class="collection-selected-remove" type="button" data-action="remove-card" data-card-id="${escapeHtml(id)}" aria-label="${escapeHtml(`${t("remove")}: ${cardName(card)}`)}">×</button>
     </li>`;
   }).join("");
@@ -1119,10 +1202,101 @@ function renderSelectedCards() {
 }
 
 function renderBattleLink() {
-  const complete = Boolean(model.editor?.complete && model.editor?.card_ids.length === 30 && !model.dirty);
+  const complete = Boolean(model.editor?.complete && model.editor?.card_ids.length === 30 && !model.dirty && !conflicts().length);
   refs.battleLink.hidden = !complete || !model.editor?.id;
   if (complete && model.editor?.id) refs.battleLink.href = `/?deck=${encodeURIComponent(model.editor.id)}`;
 }
+
+function selectedVersion() {
+  return model.versions.find((v) => v.id === model.editor?.rules.version);
+}
+
+function selectedFormat() {
+  return selectedVersion()?.formats.find(f => f.id === model.editor.rules.format);
+}
+
+function outsidePool(id) {
+  const allowed = selectedFormat()?.allowed;
+  return Boolean(allowed && !allowed.has(id));
+}
+
+function conflicts() {
+  return [...new Set(model.editor.card_ids.filter(outsidePool))];
+}
+
+function versionValid() {
+  if (!model.editor || !model.versions.length) return true;
+  const version = selectedFormat();
+  const bad = conflicts();
+  const warning = document.getElementById("version-conflicts");
+  warning.hidden = Boolean(version) && !bad.length;
+  warning.textContent = !version ? t("missingVersion") : bad.length
+    ? t("wrongVersion") + " · " + bad.map(id => cardName(model.editor.cards.find(card => cardId(card) === id)) || id).join("、") : "";
+  const save = refs.editor.querySelector('[data-action="save-deck"]');
+  save.disabled = !version;
+  save.textContent = t(bad.length ? "draft" : "saveDeck");
+  return Boolean(version);
+}
+
+function renderVersion() {
+  const rules = model.editor.rules;
+  const version = selectedVersion();
+  refs.version.replaceChildren(...model.versions.map(v => new Option(v.label, v.id)));
+  refs.version.value = rules.version;
+  const format = selectedFormat();
+  const formats = list(version?.formats);
+  refs.format.replaceChildren(...formats.map(f => new Option(f.label, f.id)));
+  refs.format.value = rules.format;
+  refs.format.disabled = model.busy || formats.length < 2;
+  document.getElementById("format-note").textContent = [
+    format?.id === "classic" ? t("classicHint") : "",
+    format?.allowed ? t("formatHint", {count: format.allowed.size}) : format?.label,
+  ].filter(Boolean).join(" ");
+  document.getElementById("format-sets").hidden = !format?.sets;
+  document.getElementById("format-set-list").textContent = format?.sets || "";
+  const summary = document.getElementById("legacy-summary");
+  const grid = document.getElementById("legacy-grid");
+  const update = () => { summary.textContent = t("legacyLabel", {count: rules.legacy.length}); };
+  update();
+  grid.replaceChildren(...list(version?.choices).filter(item => !outsidePool(item.id)).map(item => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = item.id;
+    input.checked = rules.legacy.includes(item.id);
+    input.addEventListener("change", () => {
+      rules.legacy = [...grid.querySelectorAll("input:checked")].map(node => node.value);
+      model.dirty = true;
+      update();
+      renderCardPicker();
+      renderSelectedCards();
+      renderBattleLink();
+    });
+    label.append(input, document.createTextNode(item.name));
+    return label;
+  }));
+  versionValid();
+}
+
+function changePool(event) {
+  if (!model.editor || model.busy) return;
+  const choice = model.versions.find(v => v.id === refs.version.value);
+  if (!choice) return;
+  const format = choice.formats.find(f => f.id === refs.format.value)
+    || choice.formats.find(f => f.id === "standard") || choice.formats[0];
+  const old = event.target === refs.format ? model.editor.rules.legacy : format.legacy;
+  const legacy = old.filter(id => !format.allowed || format.allowed.has(id));
+  model.editor.rules = {version: choice.id, format: format.id, legacy};
+  model.dirty = true;
+  model.cards = [];
+  model.cardPage = 1;
+  setError("");
+  renderAll();
+  void loadCards();
+}
+
+refs.version.addEventListener("change", changePool);
+refs.format.addEventListener("change", changePool);
 
 function renderEditor() {
   const hasEditor = Boolean(model.editor);
@@ -1138,6 +1312,7 @@ function renderEditor() {
     return;
   }
   refs.name.value = model.editor.name;
+  renderVersion();
   renderHeroGrid();
   renderCardPicker();
   renderSelectedCards();
@@ -1222,7 +1397,7 @@ refs.localeButtons.forEach((button) => {
     model.locale = button.dataset.locale;
     saveLocale(model.locale);
     renderAll();
-    void loadDecks(model.selectedDeckId);
+    void loadDecks(model.selectedDeckId).then(loadCards);
   });
 });
 

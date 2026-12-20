@@ -207,6 +207,12 @@ class AccountRoomBackend:
     def decks_save(self, payload: object):
         return self.manager.decks_save(payload)
 
+    def decks_import(self, payload: object):
+        return self.manager.decks_import(payload)
+
+    def decks_export(self, payload: object):
+        return self.manager.decks_export(payload)
+
     def decks_delete(self, payload: object):
         return self.manager.decks_delete(payload)
 

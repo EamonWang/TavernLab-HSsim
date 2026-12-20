@@ -29,7 +29,7 @@ jobs:
           tests/test_file_io.py tests/test_match_archives.py
           tests/test_ai_decisions.py tests/test_web_gui_lan.py
           tests/test_web_gui_accounts_http.py tests/test_web_gui_rooms_http.py
-          tests/test_deck_versions.py tests/test_constructed_formats.py
+          tests/test_deck_codes.py tests/test_deck_versions.py tests/test_constructed_formats.py
           tests/test_arena_historical_data.py tests/test_replay_compatibility.py
           tests/test_codex_connection.py tests/test_codex_transport.py
 

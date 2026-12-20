@@ -21,6 +21,27 @@ const COPY = {
     loading: "正在读取收藏……",
     deckList: "我的卡组",
     newDeck: "新建卡组",
+    importDeck: "导入套牌",
+    shareDeck: "分享套牌",
+    pasteCode: "从剪贴板粘贴",
+    previewCode: "预览套牌",
+    copyCode: "复制代码",
+    copyDeck: "复制完整套牌",
+    pasteHint: "粘贴一串套牌代码，或包含代码的完整分享文本。预览后可选择历史版本。",
+    shareHint: "纯代码只记录英雄、模式和卡牌。完整文本还会保留版本和旧版效果，使用本地补丁时对方也需要安装相同补丁。",
+    importHint: "将在编辑器中新建卡组，保存后才会加入收藏。",
+    clipboardFound: "剪贴板里有套牌代码，要打开导入预览吗？",
+    manualPaste: "浏览器无法读取剪贴板，请在上方手动粘贴。",
+    manualCopy: "已选中内容，请手动复制。",
+    copied: "已复制到剪贴板。",
+    applyCode: "导入到编辑器",
+    applyDraft: "导入为草稿",
+    missingCards: "本地未收录以下卡牌，只会导入已识别的部分",
+    unknownRules: "原版本、补丁或旧版设置不可用，请重新选择版本。",
+    otherPool: "已切换版本，将使用该版本的默认单卡设置。",
+    matchCount: "匹配 {count} 个版本",
+    selectVersion: "请选择版本",
+    exportRequired: "请先准备 30 张符合所选版本的卡牌。",
     noDecks: "还没有卡组，先创建一个吧。",
     chooseDeck: "选择一个卡组开始编辑",
     chooseDeckCopy: "你可以保存空卡组，之后再慢慢补齐。",
@@ -109,6 +130,27 @@ const COPY = {
     loading: "Loading collection…",
     deckList: "My decks",
     newDeck: "New",
+    importDeck: "Import deck",
+    shareDeck: "Share deck",
+    pasteCode: "Paste from clipboard",
+    previewCode: "Preview deck",
+    copyCode: "Copy code",
+    copyDeck: "Copy full deck",
+    pasteHint: "Paste one deck code or the full shared list. Choose an era in the preview.",
+    shareHint: "A code contains the hero, format and cards. The full list includes the era and legacy choices. Local patches must be installed separately.",
+    importHint: "This opens a new deck in the editor. Save it to add it to your collection.",
+    clipboardFound: "Deck code found on the clipboard. Open the import preview?",
+    manualPaste: "Clipboard unavailable. Paste into the field above.",
+    manualCopy: "Text selected. Copy it manually.",
+    copied: "Copied to clipboard.",
+    applyCode: "Open in editor",
+    applyDraft: "Import as draft",
+    missingCards: "These cards are unavailable. Only recognized cards will be imported",
+    unknownRules: "Original era, patch or legacy choices unavailable. Choose a version.",
+    otherPool: "Changing eras uses the new era’s default card settings.",
+    matchCount: "{count} matching eras",
+    selectVersion: "Choose an era",
+    exportRequired: "Choose 30 cards legal in the selected era first.",
     noDecks: "No decks yet. Create one to get started.",
     chooseDeck: "Choose a deck to edit",
     chooseDeckCopy: "You can save an empty deck and fill it later.",
@@ -694,12 +736,184 @@ async function deleteDeck() {
   }
 }
 
-function newDeck() {
+const codeUI = Object.fromEntries(
+  ["dialog", "title", "help", "text", "preview", "summary", "version", "warning", "cards",
+    "status", "close", "paste", "check", "apply", "copy", "share"]
+    .map(key => [key, document.getElementById("deck-code-" + key)]),
+);
+let codeRequest = 0;
+let previewDeck = null;
+let exportedDeck = null;
+
+function clearPreview() {
+  codeRequest++;
+  previewDeck = null;
+  codeUI.preview.hidden = codeUI.apply.hidden = true;
+  codeUI.paste.hidden = codeUI.check.hidden = codeUI.text.readOnly;
+  codeUI.check.disabled = false;
+  codeUI.status.textContent = "";
+}
+
+function openCodeDialog(sharing, value = "") {
+  exportedDeck = null;
+  codeUI.title.textContent = t(sharing ? "shareDeck" : "importDeck");
+  codeUI.close.setAttribute("aria-label", t("close"));
+  codeUI.help.textContent = t(sharing ? "shareHint" : "pasteHint");
+  codeUI.text.value = value;
+  codeUI.text.readOnly = sharing;
+  codeUI.text.rows = sharing ? 12 : 5;
+  codeUI.copy.hidden = codeUI.share.hidden = !sharing;
+  codeUI.copy.disabled = codeUI.share.disabled = true;
+  clearPreview();
+  codeUI.dialog.showModal();
+  codeUI.text.focus();
+}
+
+function previewSelection() {
+  const deck = previewDeck;
+  const version = model.versions.find(v => v.id === codeUI.version.value);
+  const format = version?.formats.find(f => f.id === deck.rules.format);
+  const warnings = [];
+  if (deck.rules_unavailable) warnings.push(t("unknownRules"));
+  if (deck.missing.length) {
+    warnings.push(t("missingCards") + " · " + deck.missing.map(c => "DBF " + c.dbf_id + " ×" + c.count).join(", "));
+  }
+  if (version && version.id !== deck.rules.version) warnings.push(t("otherPool"));
+  const outside = card => format?.allowed && !format.allowed.has(card.id);
+  const illegal = deck.cards.some(outside);
+  if (illegal) warnings.push(t("wrongVersion"));
+  codeUI.warning.textContent = warnings.join("\n");
+  codeUI.cards.replaceChildren(...deck.cards.map(card => {
+    const li = document.createElement("li");
+    const count = deck.card_ids.filter(id => id === card.id).length;
+    li.classList.toggle("is-illegal", Boolean(outside(card)));
+    li.textContent = count + "× " + cardName(card) + (outside(card) ? " · " + t("illegal") : "");
+    return li;
+  }));
+  codeUI.apply.disabled = !format || !deck.card_ids.length;
+  codeUI.apply.textContent = t(illegal || deck.card_ids.length < 30 ? "applyDraft" : "applyCode");
+  return format;
+}
+
+function showPreview(deck) {
+  previewDeck = deck;
+  const hero = model.heroes.find(h => h.id === deck.hero_id);
+  const choices = model.versions.filter(v => v.formats.some(f => f.id === deck.rules.format));
+  const label = choices[0]?.formats.find(f => f.id === deck.rules.format)?.label;
+  const matching = choices.filter(v => deck.matches.includes(v.id));
+  const options = [...matching, ...choices.filter(v => !matching.includes(v))];
+  codeUI.version.replaceChildren(new Option(t("selectVersion"), ""), ...options.map(v => {
+    const suffix = deck.missing.length || deck.matches.includes(v.id) ? "" : " · " + t("illegal");
+    return new Option(v.label + suffix, v.id);
+  }));
+  codeUI.version.value = deck.rules_unavailable ? "" : deck.rules.version;
+  codeUI.summary.textContent = [deck.name, hero?.name, label, deck.card_ids.length + " / 30",
+    !deck.missing.length && t("matchCount", { count: matching.length })].filter(Boolean).join(" · ");
+  codeUI.preview.hidden = codeUI.apply.hidden = false;
+  codeUI.paste.hidden = codeUI.check.hidden = true;
+  codeUI.status.textContent = t("importHint");
+  previewSelection();
+  codeUI.version.focus();
+}
+
+async function fetchDeckCode(sharing) {
+  const ticket = ++codeRequest;
+  codeUI.status.textContent = t("loading");
+  codeUI.check.disabled = true;
+  try {
+    const data = await request(sharing ? "/api/decks/export" : "/api/decks/import", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sharing ? editorBody(false) : { text: codeUI.text.value, locale: model.locale }),
+    });
+    if (ticket !== codeRequest || !codeUI.dialog.open) return;
+    if (!sharing) return showPreview(data);
+    exportedDeck = data;
+    codeUI.text.value = data.text;
+    codeUI.copy.disabled = codeUI.share.disabled = false;
+    codeUI.status.textContent = "";
+  } catch (error) {
+    if (ticket !== codeRequest) return;
+    codeUI.status.textContent = error.message || t("network");
+    codeUI.check.disabled = false;
+  }
+}
+
+async function copyDeckCode(key) {
+  const value = exportedDeck[key];
+  codeUI.text.value = value;
+  codeUI.text.scrollTop = 0;
+  try {
+    await navigator.clipboard.writeText(value);
+    codeUI.status.textContent = t("copied");
+  } catch {
+    codeUI.text.focus();
+    codeUI.text.select();
+    codeUI.status.textContent = t("manualCopy");
+  }
+}
+
+codeUI.close.onclick = () => codeUI.dialog.close();
+codeUI.dialog.onclose = () => {
+  clearPreview();
+  exportedDeck = null;
+  codeUI.text.value = "";
+};
+codeUI.text.oninput = clearPreview;
+codeUI.version.onchange = previewSelection;
+codeUI.check.onclick = () => fetchDeckCode(false);
+codeUI.copy.onclick = () => copyDeckCode("code");
+codeUI.share.onclick = () => copyDeckCode("text");
+codeUI.paste.onclick = async () => {
+  const ticket = ++codeRequest;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (ticket !== codeRequest || !codeUI.dialog.open) return;
+    codeUI.text.value = text;
+    clearPreview();
+    await fetchDeckCode(false);
+  } catch {
+    codeUI.status.textContent = t("manualPaste");
+    codeUI.text.focus();
+  }
+};
+codeUI.apply.onclick = () => {
+  const deck = previewDeck;
+  const format = previewSelection();
+  if (!format || !deck.card_ids.length || !confirmDiscard()) return;
+  const version = codeUI.version.value;
+  const rules = version === deck.rules.version ? deck.rules
+    : { version, format: format.id, legacy: format.legacy };
+  codeUI.dialog.close();
+  beginDeck({ ...deck, name: deck.name || newDeckName(), rules });
+};
+
+async function newDeck() {
   if (model.busy) return;
+  const current = model.editor;
+  try {
+    // Only inspect a previously authorized clipboard on a user gesture.
+    const permission = await navigator.permissions.query({ name: "clipboard-read" });
+    if (permission.state === "granted") {
+      const value = await navigator.clipboard.readText();
+      if (current !== model.editor || model.busy || codeUI.dialog.open) return;
+      if (value.length <= 32768 && /^AAE[A-Za-z0-9+/]{6,}={0,2}\s*$/m.test(value)
+          && value.split(/\r?\n/).every(line => !line.trim() || /^(#|AAE)/.test(line.trim()))
+          && window.confirm(t("clipboardFound"))) {
+        openCodeDialog(false, value);
+        return fetchDeckCode(false);
+      }
+    }
+  } catch { /* Manual paste remains available. */ }
+  if (current !== model.editor || model.busy || codeUI.dialog.open) return;
   if (!confirmDiscard()) return;
+  beginDeck(null);
+}
+
+function beginDeck(deck) {
   model.selectedDeckId = null;
-  model.editor = editorFromDeck(null);
-  model.dirty = false;
+  model.cards = [];
+  model.editor = editorFromDeck(deck);
+  model.dirty = Boolean(deck);
   model.classScope = "class";
   model.search = "";
   model.cardPage = 1;
@@ -1334,6 +1548,16 @@ function handleClick(event) {
   if (!node || (!refs.app.contains(node) && !refs.cardDialog?.contains(node)) || model.busy) return;
   const action = node.dataset.action;
   if (action === "new-deck") return newDeck();
+  if (action === "import-deck") return openCodeDialog(false);
+  if (action === "share-deck") {
+    if (!model.editor.name.trim()) return setError(t("invalidName"));
+    if (!selectedFormat() || model.editor.card_ids.length !== 30 || conflicts().length) {
+      return setError(t("exportRequired"));
+    }
+    setError("");
+    openCodeDialog(true);
+    return fetchDeckCode(true);
+  }
   if (action === "select-deck") return selectDeck(node.dataset.deckId);
   if (action === "choose-hero") return chooseHero(node.dataset.heroId);
   if (action === "inspect-card") return inspectCard(node.dataset.cardId);

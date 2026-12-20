@@ -402,6 +402,15 @@ class DeckService:
             "locale": locale,
         }
 
+    def deck_code(self, body: object, *, importing: bool) -> dict[str, Any]:
+        from . import deck_codes
+
+        data = self._body(body)
+        locale = self._locale(data.get("locale", "zhCN"))
+        if importing:
+            return deck_codes.preview(self, data.get("text"), locale)
+        return deck_codes.export(self, data, locale)
+
     def save(self, body: object, locale: str = "zhCN") -> dict[str, Any]:
         locale = self._locale(locale)
         data = self._body(body)

@@ -92,6 +92,7 @@
 }
 
 .collection-catalog-link,
+.deck-import-button,
 .collection-new-button,
 .collection-battle-link,
 .collection-editor-actions button,
@@ -114,6 +115,8 @@
 }
 
 .collection-catalog-link:hover,
+.deck-import-button:hover,
+.deck-import-button:focus-visible,
 .collection-catalog-link:focus-visible,
 .collection-new-button:hover,
 .collection-new-button:focus-visible,
@@ -1058,3 +1061,46 @@
 }
 .collection-selected-item.is-illegal .collection-selected-copy :is(strong, small),
 #version-conflicts { color: #ffaaa4; }
+
+.deck-import-button { width: 100%; margin: 0 0 16px; }
+.deck-code-dialog { width: min(560px, calc(100% - 24px)); max-height: 92dvh; }
+.deck-code-dialog [hidden] { display: none; }
+.deck-code-dialog h2 { color: var(--gold-light); margin: 4px 0 8px; }
+.deck-code-dialog p:not(.eyebrow) {
+  margin: 10px 0 14px;
+  line-height: 1.55;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+#deck-code-text, #deck-code-version {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  background: #101522;
+  border: 1px solid rgb(244 211 149 / 45%);
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+}
+#deck-code-text { resize: vertical; font: 14px/1.5 Consolas, monospace; overflow-wrap: anywhere; }
+#deck-code-text:focus, #deck-code-version:focus { outline: 2px solid var(--gold-light); }
+#deck-code-preview { margin-top: 14px; }
+#deck-code-summary { display: block; color: var(--gold-light); overflow-wrap: anywhere; }
+#deck-code-preview label { display: block; margin: 14px 0 5px; font-size: .85rem; }
+#deck-code-warning, #deck-code-cards .is-illegal { color: #ffb8a6; white-space: pre-line; }
+#deck-code-cards {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  max-height: 22vh;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 3px 12px;
+}
+#deck-code-cards li { padding: 5px 0; font-size: .85rem; border-top: 1px solid #ffffff14; }
+#deck-code-status { color: var(--gold-light); }
+.deck-code-dialog .collection-editor-actions { margin-top: 16px; }
+@media (max-width: 520px) {
+  .collection-editor-actions [data-action="share-deck"], #deck-code-apply { grid-column: 1 / -1; }
+}

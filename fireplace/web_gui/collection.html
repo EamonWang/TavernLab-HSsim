@@ -60,6 +60,9 @@
               <span aria-hidden="true">＋</span><span data-copy="newDeck">新建</span>
             </button>
           </div>
+          <button class="secondary-button deck-import-button" type="button" data-action="import-deck" data-testid="import-deck">
+            <span aria-hidden="true">↓</span> <span data-copy="importDeck">导入套牌</span>
+          </button>
           <ul class="collection-deck-list" id="deck-list" data-testid="deck-list"></ul>
           <p class="collection-empty" id="deck-empty" data-copy="noDecks" hidden>还没有卡组，先创建一个吧。</p>
         </aside>
@@ -79,6 +82,7 @@
                 <h2 id="editor-title" data-copy="editDeck">编辑卡组</h2>
               </div>
               <div class="collection-editor-actions">
+                <button class="secondary-button" type="button" data-action="share-deck" data-testid="share-deck" data-copy="shareDeck">分享套牌</button>
                 <a class="secondary-button collection-battle-link" id="collection-battle-link" href="#" data-testid="use-in-battle" hidden>
                   <span data-copy="useInBattle">用于对战</span><span aria-hidden="true">→</span>
                 </a>
@@ -165,6 +169,31 @@
         </section>
       </section>
     </main>
+
+    <dialog class="collection-card-dialog deck-code-dialog" id="deck-code-dialog" aria-labelledby="deck-code-title">
+      <section class="collection-card-dialog-panel">
+        <button type="button" class="collection-card-dialog-close" id="deck-code-close" aria-label="关闭">×</button>
+        <p class="eyebrow">DECKSTRING</p>
+        <h2 id="deck-code-title"></h2>
+        <p id="deck-code-help"></p>
+        <textarea id="deck-code-text" data-testid="deck-code-text" rows="5" maxlength="32768" spellcheck="false" aria-labelledby="deck-code-title" aria-describedby="deck-code-help"></textarea>
+        <div id="deck-code-preview" hidden>
+          <strong id="deck-code-summary"></strong>
+          <label for="deck-code-version" data-copy="versionLabel">对战版本</label>
+          <select id="deck-code-version"></select>
+          <p id="deck-code-warning" role="status"></p>
+          <ul id="deck-code-cards"></ul>
+        </div>
+        <p id="deck-code-status" role="status"></p>
+        <div class="collection-editor-actions">
+          <button type="button" class="secondary-button" id="deck-code-paste" data-copy="pasteCode">粘贴</button>
+          <button type="button" class="primary-button" id="deck-code-check" data-copy="previewCode">预览套牌</button>
+          <button type="button" class="primary-button" id="deck-code-apply"></button>
+          <button type="button" class="secondary-button" id="deck-code-copy" data-copy="copyCode">复制代码</button>
+          <button type="button" class="primary-button" id="deck-code-share" data-copy="copyDeck">复制完整套牌</button>
+        </div>
+      </section>
+    </dialog>
 
     <dialog class="collection-card-dialog" id="collection-card-dialog" data-testid="collection-card-detail" aria-labelledby="collection-card-detail-name">
       <article class="collection-card-dialog-panel">

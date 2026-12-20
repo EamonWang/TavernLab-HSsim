@@ -2244,6 +2244,20 @@ class WebGameManager:
             except OSError as exc:
                 raise WebLifecycleError("deck storage is unavailable", 503, self._lobby_snapshot_locked()) from exc
 
+    def decks_import(self, payload: object) -> dict[str, Any]:
+        return self._deck_code(payload, importing=True)
+
+    def decks_export(self, payload: object) -> dict[str, Any]:
+        return self._deck_code(payload, importing=False)
+
+    def _deck_code(self, payload: object, *, importing: bool) -> dict[str, Any]:
+        with self._lock:
+            try:
+                return self._decks_locked().deck_code(payload, importing=importing)
+            except (ValueError, TypeError, KeyError) as exc:
+                message = str(exc) if isinstance(exc, ValueError) else "Invalid deck data"
+                raise WebLifecycleError(message, 400, {}) from exc
+
     def decks_save(self, payload: object) -> dict[str, Any]:
         with self._lock:
             from .decks import DeckConflict

@@ -881,6 +881,8 @@ class _RequestHandler(BaseHTTPRequestHandler):
             "/api/rooms/leave": "room_leave",
         } if self.account_games is not None else {}
         deck_routes = {
+            "/api/decks/import": "decks_import",
+            "/api/decks/export": "decks_export",
             "/api/decks/save": "decks_save",
             "/api/decks/delete": "decks_delete",
         }

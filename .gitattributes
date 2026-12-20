@@ -1,3 +1,7 @@
 fireplace/cards/CardDefs.xml filter=lfs diff=lfs merge=lfs -text
+*.cmd text eol=crlf
+# Replays and historical data use byte-level hashes, including line endings.
+fireplace/**/*.py text eol=lf
+fireplace/arena/data/**/*.json text eol=lf
 # Preserve upstream localized XML text verbatim, including trailing spaces.
-fireplace/cards/Scholomance.xml whitespace=-blank-at-eol
+fireplace/cards/Scholomance.xml text eol=lf whitespace=-blank-at-eol

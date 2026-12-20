@@ -8,16 +8,16 @@ for projecting only the public fields to a browser.
 from __future__ import annotations
 
 import copy
-import fcntl
 import json
 import os
 import tempfile
 import uuid
 from collections.abc import Mapping
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+
+from fireplace import file_io
 
 
 ARCHIVE_VERSION = 1
@@ -150,11 +150,9 @@ class MatchArchiveStore:
         if self._owner_stream is not None:
             return
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = (self.directory / ".owner.lock").open("a+b")
         try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stream = file_io.acquire(self.directory / ".owner.lock", blocking=False)
         except BlockingIOError as exc:
-            stream.close()
             raise MatchArchiveConflict(
                 "match archive store is open in another local process"
             ) from exc
@@ -163,29 +161,16 @@ class MatchArchiveStore:
     def release_owner(self) -> None:
         stream = self._owner_stream
         self._owner_stream = None
-        if stream is None:
-            return
-        try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-        finally:
-            stream.close()
+        if stream is not None:
+            file_io.release(stream)
 
     close = release_owner
 
-    @contextmanager
-    def _locked(self) -> Iterator[None]:
+    def _locked(self):
         """Serialize individual reads/writes across threads and processes."""
 
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = (self.directory / ".store.lock").open("a+b")
-        try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            yield
-        finally:
-            try:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-            finally:
-                stream.close()
+        return file_io.exclusive(self.directory / ".store.lock")
 
     @staticmethod
     def _validate_envelope(
@@ -232,14 +217,6 @@ class MatchArchiveStore:
             raise MatchArchiveCorrupt("match archive cannot be read") from exc
         return self._validate_envelope(payload, expected_game_id=game_id)
 
-    @staticmethod
-    def _sync_directory(directory: Path) -> None:
-        directory_fd = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-
     def _atomic_replace(self, target: Path, payload: Mapping[str, Any]) -> None:
         encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         temporary: str | None = None
@@ -254,7 +231,7 @@ class MatchArchiveStore:
                 os.fsync(stream.fileno())
             os.replace(temporary, target)
             temporary = None
-            self._sync_directory(self.directory)
+            file_io.sync_directory(self.directory)
         finally:
             if temporary is not None:
                 try:
@@ -275,12 +252,11 @@ class MatchArchiveStore:
                 stream.flush()
                 os.fsync(stream.fileno())
             try:
-                # Linking the fully fsynced temporary file publishes a new
-                # UUID atomically while refusing to replace an existing one.
-                os.link(temporary, target)
+                file_io.publish_new(temporary, target)
+                temporary = None
             except FileExistsError as exc:
                 raise MatchArchiveConflict("match archive already exists") from exc
-            self._sync_directory(self.directory)
+            file_io.sync_directory(self.directory)
         finally:
             if temporary is not None:
                 try:

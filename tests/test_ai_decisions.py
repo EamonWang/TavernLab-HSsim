@@ -69,7 +69,9 @@ def human_pass(manager):
                                   "revision": state["revision"], "action": action})
 
 
-def test_private_rows_persist_and_resume_without_public_leak_or_duplicate(tmp_path):
+def test_private_rows_persist_and_resume_without_public_leak_or_duplicate(tmp_path, monkeypatch):
+    # Listing matches also opens the Arena store to reconcile pending games.
+    monkeypatch.setenv("TAVERNLAB_ARENA_STATE", str(tmp_path / "arena.json"))
     store = MatchArchiveStore(tmp_path / "matches")
     manager = WebGameManager(seed=11, archive_store=store)
     try:

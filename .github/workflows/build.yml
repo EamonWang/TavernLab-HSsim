@@ -6,6 +6,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Set up the Windows launcher
+        run: |
+          python -m venv venv
+          .\venv\Scripts\python.exe -m pip install -e . pytest
+          .\start-windows.cmd --help
+      - name: Check Windows storage, HTTP, replay and subprocesses
+        run: >-
+          .\venv\Scripts\python.exe -m pytest -q
+          tests/test_file_io.py tests/test_match_archives.py
+          tests/test_ai_decisions.py tests/test_web_gui_lan.py
+          tests/test_web_gui_accounts_http.py tests/test_web_gui_rooms_http.py
+          tests/test_deck_versions.py tests/test_constructed_formats.py
+          tests/test_arena_historical_data.py tests/test_replay_compatibility.py
+          tests/test_codex_connection.py tests/test_codex_transport.py
+
   test:
     runs-on: ubuntu-latest
     steps:

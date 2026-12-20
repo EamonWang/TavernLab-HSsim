@@ -233,7 +233,7 @@ def test_old_reader_eof_cannot_enter_restarted_session_queue(tmp_path):
     transport.close()
 
 
-def test_reset_between_select_and_write_cannot_reuse_fd_for_new_child(
+def test_reset_during_write_cannot_send_old_message_to_new_child(
     monkeypatch, tmp_path
 ):
     processes = []
@@ -259,8 +259,18 @@ def test_reset_between_select_and_write_cannot_reuse_fd_for_new_child(
             assert release_select.wait(2.0)
         return result
 
-    monkeypatch.setattr(codex_transport_module.select, "select", gated_select)
     transport = CodexTransport(binary="codex", process_factory=factory, cwd=tmp_path)
+    if os.name == "nt":
+        original_write = transport._write_stream_thread
+
+        def gated_write(stream, text, **kwargs):
+            select_ready.set()
+            assert release_select.wait(2.0)
+            original_write(stream, text, **kwargs)
+
+        monkeypatch.setattr(transport, "_write_stream_thread", gated_write)
+    else:
+        monkeypatch.setattr(codex_transport_module.select, "select", gated_select)
     errors = []
 
     def old_writer():
@@ -276,7 +286,8 @@ def test_reset_between_select_and_write_cannot_reuse_fd_for_new_child(
     transport.reset()
     transport.start()
     new_fd = processes[1].stdin.fileno()
-    assert old_fd == new_fd
+    if os.name != "nt":
+        assert old_fd == new_fd
     release_select.set()
     writer.join(timeout=1.0)
     assert not writer.is_alive()
@@ -284,6 +295,28 @@ def test_reset_between_select_and_write_cannot_reuse_fd_for_new_child(
     with pytest.raises(CodexTransportError, match="Timed out"):
         transport.wait_for_notification(timeout=0.4)
     transport.close()
+
+
+def test_real_pipe_round_trip_and_temporary_directory_cleanup():
+    script = (
+        "import json,sys\n"
+        "for line in sys.stdin.buffer:\n"
+        " msg=json.loads(line)\n"
+        " print(json.dumps({'id':msg['id'],'result':msg['params']},ensure_ascii=False),flush=True)\n"
+    )
+
+    def factory(command, **kwargs):
+        return subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-c", script], **kwargs)
+
+    transport = CodexTransport(binary="codex", process_factory=factory)
+    try:
+        payload = {"name": "本地测试"}
+        assert transport.request("echo", payload, timeout=5) == payload
+        cwd = Path(transport.cwd)
+        assert cwd.is_dir()
+    finally:
+        transport.close()
+    assert not cwd.exists()
 
 
 def test_wait_timeout_and_close_do_not_leave_reader_blocked(tmp_path):

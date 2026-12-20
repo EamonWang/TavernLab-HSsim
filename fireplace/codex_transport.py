@@ -304,6 +304,7 @@ class CodexTransport:
                 "stdout": subprocess.PIPE,
                 "stderr": subprocess.PIPE,
                 "text": True,
+                "encoding": "utf-8",
                 "bufsize": 1,
                 "shell": False,
             }
@@ -711,7 +712,9 @@ class CodexTransport:
                 fd = stream.fileno()
             except (AttributeError, OSError, ValueError):
                 fd = None
-            if fd is not None:
+            # Windows select() accepts sockets only. Keep the actual stream
+            # object bound to this child for the entire threaded write.
+            if fd is not None and os.name != "nt":
                 self._write_fd(
                     fd,
                     encoded,
@@ -957,12 +960,6 @@ class CodexTransport:
     ) -> None:
         if process is None:
             return
-        stream = getattr(process, "stdin", None)
-        try:
-            if stream is not None:
-                stream.close()
-        except Exception:
-            pass
         if grouped and os.name == "posix":
             if group_id is None:
                 try:
@@ -990,6 +987,14 @@ class CodexTransport:
                 process.wait(timeout=0.5)
             except Exception:
                 pass
+        # Terminate before closing stdin: a Windows writer blocked on a full
+        # pipe holds the stream lock until the child closes its read end.
+        stream = getattr(process, "stdin", None)
+        try:
+            if stream is not None:
+                stream.close()
+        except Exception:
+            pass
         if group_id is not None:
             # The direct child may have exited while a descendant still owns
             # stdout/stderr.  The group id was captured at spawn time, so it
@@ -1029,11 +1034,12 @@ class CodexTransport:
             process, threads, grouped, group_id = self._detach_process_locked()
             self._pending_notifications.clear()
             self._pending_responses.clear()
-            if self._cwd_temp is not None:
-                self._cwd_temp.cleanup()
-                self._cwd_temp = None
+            cwd_temp, self._cwd_temp = self._cwd_temp, None
         self._wake_queue(old_queue)
         self._close_process_instance(process, threads, grouped, group_id)
+        if cwd_temp is not None:
+            # Windows prevents removing the running child's working directory.
+            cwd_temp.cleanup()
 
     def _drain_incoming(self, incoming: queue.Queue[Any] | None = None) -> None:
         if incoming is None:

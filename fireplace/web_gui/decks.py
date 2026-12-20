@@ -17,13 +17,13 @@ import tempfile
 import uuid
 from collections import Counter
 from collections.abc import Mapping
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from hearthstone import cardxml
 from hearthstone.enums import GameTag
 
+from fireplace import file_io
 from fireplace.arena.rules import HERO_IDS
 
 from .. import deck_versions as versions
@@ -86,20 +86,12 @@ class DeckStore:
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path is not None else default_state_path()
 
-    @contextmanager
     def _locked(self):
         """Serialize all access to this store between local processes."""
 
-        import fcntl
-
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = self.path.with_name(self.path.name + ".lock")
-        with lock_path.open("a+b") as stream:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        return file_io.exclusive(lock_path)
 
     def _read_unlocked(self) -> dict[str, dict[str, Any]]:
         try:

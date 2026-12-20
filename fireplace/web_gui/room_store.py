@@ -9,15 +9,15 @@ projection; this store only validates JSON and serialises file access.
 from __future__ import annotations
 
 import copy
-import fcntl
 import json
 import os
 import re
 import tempfile
 from collections.abc import Mapping
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
+
+from fireplace import file_io
 
 
 ROOM_STORE_VERSION = 1
@@ -177,46 +177,23 @@ class RoomStore:
         if self._owner_stream is not None:
             return
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = (self.directory / ".owner.lock").open("a+b")
         try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stream = file_io.acquire(self.directory / ".owner.lock", blocking=False)
         except BlockingIOError as exc:
-            stream.close()
             raise RoomStoreConflict("room store is open in another local process") from exc
         self._owner_stream = stream
 
     def release_owner(self) -> None:
         stream = self._owner_stream
         self._owner_stream = None
-        if stream is None:
-            return
-        try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-        finally:
-            stream.close()
+        if stream is not None:
+            file_io.release(stream)
 
     close = release_owner
 
-    @contextmanager
-    def _locked(self) -> Iterator[None]:
+    def _locked(self):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        stream = (self.directory / ".store.lock").open("a+b")
-        try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            yield
-        finally:
-            try:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-            finally:
-                stream.close()
-
-    @staticmethod
-    def _sync_directory(directory: Path) -> None:
-        fd = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        return file_io.exclusive(self.directory / ".store.lock")
 
     def _read_path(self, path: Path, room_id: str) -> dict[str, Any]:
         if path.is_symlink():
@@ -245,7 +222,7 @@ class RoomStore:
                 os.chmod(path, 0o600)
             except OSError:
                 pass
-            self._sync_directory(self.directory)
+            file_io.sync_directory(self.directory)
         finally:
             if temporary is not None:
                 try:
@@ -264,19 +241,15 @@ class RoomStore:
                 stream.flush()
                 os.fsync(stream.fileno())
             try:
-                os.link(temporary, path)
+                file_io.publish_new(temporary, path)
             except FileExistsError as exc:
                 raise RoomStoreConflict("room already exists") from exc
-            # The link is the published room.  Remove the temporary directory
-            # entry as well; otherwise every create leaves a second hardlink
-            # containing the same private room record behind.
-            os.unlink(temporary)
             temporary = None
             try:
                 os.chmod(path, 0o600)
             except OSError:
                 pass
-            self._sync_directory(self.directory)
+            file_io.sync_directory(self.directory)
         finally:
             if temporary is not None:
                 try:
@@ -360,7 +333,7 @@ class RoomStore:
                 raise RoomStoreConflict("room changed")
             try:
                 path.unlink()
-                self._sync_directory(self.directory)
+                file_io.sync_directory(self.directory)
             except FileNotFoundError:
                 return
 

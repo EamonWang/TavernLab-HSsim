@@ -903,8 +903,9 @@ class CodexConnection:
                     suffix=".tmp",
                     dir=str(self.settings_path.parent),
                 )
-                os.fchmod(fd, SETTINGS_MODE)
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    if os.name != "nt":
+                        os.fchmod(stream.fileno(), SETTINGS_MODE)
                     json.dump(payload, stream, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                     stream.write("\n")
                     stream.flush()

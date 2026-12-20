@@ -87,11 +87,24 @@ TavernLab-HSsim 是**免费、开源、非官方**的本地研究项目，源码
 
 在收藏页选择对战版本和模式，保存套牌后即可在大厅选用。AI 自动沿用相同卡池和单卡设置。轮换、荣誉室、草稿及本地补丁的用法见[套牌版本说明](docs/deck-versions.zh_CN.md)。
 
-**Windows 兼容性**　当前 Web 服务在加载对局存档时依赖 Unix 的 `fcntl` 模块，原生 Windows Python 无法直接启动。适配时还需检查套牌、房间、账号和竞技场的文件锁。
-
 ### 安装与启动
 
-需要 **Python 3.10+** 和 [Git LFS](https://git-lfs.com/)；<code>CardDefs.xml</code> 使用 Git LFS。以下命令适用于 Linux 和 macOS：
+需要 **Python 3.10+** 和 [Git LFS](https://git-lfs.com/)。仓库的历史回放测试使用 Python 3.10。已有对局请沿用创建时的 Python 主次版本。
+
+**Windows**（PowerShell）
+
+~~~powershell
+git lfs install
+git clone --branch codex/deck-formats https://github.com/EamonWang/TavernLab-HSsim.git
+cd TavernLab-HSsim
+py -3.10 -m venv venv
+.\venv\Scripts\python.exe -m pip install -e .
+.\start-windows.cmd
+~~~
+
+如果没有 `py` 启动器，可用已安装的 `python` 替换 `py -3.10`。首次安装后可双击 `start-windows.cmd`，再打开终端显示的本机地址。存档和设置文件继承 Windows 目录访问权限，请使用自己的用户目录。保留仓库的换行符设置，以免影响卡牌和回放校验。
+
+**Linux 和 macOS**
 
 ~~~bash
 git lfs install
@@ -165,11 +178,24 @@ The project does not offer Battle.net login, official-client compatibility, or o
 
 Choose a version and format in the collection editor, then select the saved deck in the lobby. The AI uses the same pool and card overrides. See [Deck versions](docs/deck-versions.md) for rotation, Hall of Fame rules, drafts and local patches.
 
-**Windows compatibility**  The web server imports the Unix-only `fcntl` module when loading match archives, which blocks startup on native Windows Python. A Windows port also needs to address file locks for decks, rooms, accounts and Arena.
-
 ### Install and run
 
-You need **Python 3.10+** and [Git LFS](https://git-lfs.com/); <code>CardDefs.xml</code> is stored with Git LFS. On Linux or macOS:
+You need **Python 3.10+** and [Git LFS](https://git-lfs.com/). The archived replay fixtures use Python 3.10. Keep the same Python major and minor version when resuming a saved game.
+
+**Windows** (PowerShell)
+
+~~~powershell
+git lfs install
+git clone --branch codex/deck-formats https://github.com/EamonWang/TavernLab-HSsim.git
+cd TavernLab-HSsim
+py -3.10 -m venv venv
+.\venv\Scripts\python.exe -m pip install -e .
+.\start-windows.cmd
+~~~
+
+If the `py` launcher is unavailable, replace `py -3.10` with your installed `python`. After setup, double-click `start-windows.cmd` and open the local address printed in the console. Use a private user directory because saves and settings inherit Windows directory permissions. Keep the repository line endings intact for data and replay verification.
+
+**Linux and macOS**
 
 ~~~bash
 git lfs install

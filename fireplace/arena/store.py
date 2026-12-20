@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from contextlib import contextmanager
 from pathlib import Path
+
+from fireplace import file_io
 
 from .run import ArenaRun
 
@@ -40,43 +41,28 @@ class ArenaStore:
     def acquire_owner(self) -> None:
         """Allow one live Arena service to own this save path at a time."""
 
-        import fcntl
-
         if self._owner_stream is not None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         owner_path = self.path.with_name(self.path.name + ".owner")
-        stream = owner_path.open("a+b")
         try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stream = file_io.acquire(owner_path, blocking=False)
         except BlockingIOError as exc:
-            stream.close()
             raise ArenaStoreConflict("Arena save is open in another local server") from exc
         self._owner_stream = stream
 
     def release_owner(self) -> None:
-        import fcntl
-
         stream = self._owner_stream
         self._owner_stream = None
         if stream is not None:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-            stream.close()
+            file_io.release(stream)
 
-    @contextmanager
     def _locked(self):
         """Serialize writers in separate local server processes."""
 
-        import fcntl
-
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = self.path.with_name(self.path.name + ".lock")
-        with lock_path.open("a+b") as stream:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        return file_io.exclusive(lock_path)
 
     def _read_unlocked(self) -> ArenaRun | None:
         try:

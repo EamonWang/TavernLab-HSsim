@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from fireplace import file_io
 from fireplace.arena.store import ArenaStore, default_state_path as legacy_arena_path
 
 from .decks import DeckStore, default_state_path as legacy_deck_path
@@ -226,18 +227,12 @@ class AccountGameRegistry:
     def import_legacy(self, account_id: str) -> dict[str, bool]:
         """Copy old global saves to a single empty account without removing them."""
 
-        import fcntl
-
         account_id = self._account_id(account_id)
         with self._lock:
             self.data_root.mkdir(parents=True, exist_ok=True)
             lock_path = self.data_root / ".legacy-import.lock"
-            with lock_path.open("a+b") as lock_stream:
-                fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
-                try:
-                    return self._import_legacy_locked(account_id)
-                finally:
-                    fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
+            with file_io.exclusive(lock_path):
+                return self._import_legacy_locked(account_id)
 
     def _import_legacy_locked(self, account_id: str) -> dict[str, bool]:
         marker = self.data_root / ".legacy-imported.json"
@@ -298,7 +293,7 @@ class AccountGameRegistry:
                 if target.exists():
                     continue  # A prior interrupted import published this exact file.
                 target.parent.mkdir(parents=True, exist_ok=True)
-                self._sync_directory(self.data_root)
+                file_io.sync_directory(self.data_root)
                 self._atomic_copy(data, target)
                 copied.append(target)
             self._atomic_copy(
@@ -319,22 +314,12 @@ class AccountGameRegistry:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            # Publishing through a hard link fails if another server has
-            # created the destination meanwhile; importing must never
-            # overwrite newly saved account data.
-            os.link(temporary, target)
-            AccountGameRegistry._sync_directory(target.parent)
+            file_io.publish_new(temporary, target)
+            temporary = None
+            file_io.sync_directory(target.parent)
         finally:
-            if os.path.exists(temporary):
+            if temporary is not None and os.path.exists(temporary):
                 os.unlink(temporary)
-
-    @staticmethod
-    def _sync_directory(folder: Path) -> None:
-        directory_fd = os.open(folder, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
 
     @staticmethod
     def error_payload(message: str) -> dict[str, str]:

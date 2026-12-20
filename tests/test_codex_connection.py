@@ -89,6 +89,7 @@ def test_default_profile_is_shared_but_game_state_stays_separate(tmp_path, monke
     external_home = tmp_path / "external-profile"
     external_home.mkdir()
     external_home.chmod(0o755)
+    original_mode = external_home.stat().st_mode
     transports = []
 
     def factory(binary_path, env):
@@ -117,7 +118,7 @@ def test_default_profile_is_shared_but_game_state_stays_separate(tmp_path, monke
     assert checked["connected"] is True
     assert transports[0][1] == str(binary)
     assert transports[0][2]["CODEX_HOME"] == str(external_home)
-    assert external_home.stat().st_mode & 0o777 == 0o755
+    assert external_home.stat().st_mode == original_mode
     assert not (external_home / "settings.json").exists()
     assert not manager.settings_path.exists()
 
@@ -201,8 +202,9 @@ def test_settings_are_validated_atomic_and_protected(tmp_path):
     manager = CodexConnection(home=home, binary_resolver=lambda _value: str(binary))
     saved = manager.save_settings({"proxy_url": "https://proxy.example:8443", "binary_path": str(binary)})
     assert saved["proxy_url"] == "https://proxy.example:8443"
-    assert home.stat().st_mode & 0o777 == 0o700
-    assert manager.settings_path.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert home.stat().st_mode & 0o777 == 0o700
+        assert manager.settings_path.stat().st_mode & 0o777 == 0o600
     raw = json.loads(manager.settings_path.read_text(encoding="utf-8"))
     assert raw == {"binary_path": str(binary), "proxy_url": "https://proxy.example:8443"}
 
@@ -523,6 +525,7 @@ def test_external_resolver_prefers_user_local_binary(monkeypatch, tmp_path):
     local.write_text("#!/bin/sh\n", encoding="utf-8")
     local.chmod(0o700)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("TAVERNLAB_CODEX_BINARY", raising=False)
     monkeypatch.setattr(
         codex_transport_module.shutil,

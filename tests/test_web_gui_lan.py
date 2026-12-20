@@ -97,11 +97,14 @@ def test_https_pair_scheme_origin_and_secure_cookie(tmp_path):
         pytest.skip("openssl is required for the TLS integration check")
     cert = tmp_path / "cert.pem"
     key = tmp_path / "key.pem"
+    # Standalone Windows builds may have no system-wide openssl.cnf.
+    config = tmp_path / "openssl.cnf"
+    config.write_text("[req]\ndistinguished_name = dn\n[dn]\n", encoding="ascii")
     subprocess.run(
         [
             "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
             "-keyout", str(key), "-out", str(cert), "-days", "1",
-            "-subj", "/CN=127.0.0.1",
+            "-config", str(config), "-subj", "/CN=127.0.0.1",
         ],
         check=True,
         stdout=subprocess.DEVNULL,
